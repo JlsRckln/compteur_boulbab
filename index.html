@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Compteur de service</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#d64032">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Compteur">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: carnet de commandes de cuisine, rapide, lisible en plein rush
+   IDEA: un ticket de caisse de restaurant qui se remplit à chaque commande
+   PICTURE: deux gros boutons de comptage + le ticket récapitulatif
+   COLOUR and TYPE: tomate #d64032 dominant, crème ticket, vert basilic accent ; Space Grotesk + Inter
+   LAYOUT: totaux en haut, deux zones de saisie, historique en dessous */
+:root{color-scheme:light dark;--bg:light-dark(#f6f1e8,#17120f);--card:light-dark(#fffdf8,#231c17);--ink:light-dark(#1d1714,#f3ece2);--mute:light-dark(#6f6259,#b3a597);--line:light-dark(#e3d8c8,#3a2f27);--red:#d64032;--redk:light-dark(#b3301f,#ff7b6b);--grn:light-dark(#2f7a46,#6fd08f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.num{font-family:"Space Grotesk",Inter,sans-serif}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--grn);outline-offset:2px}
+.wrap{max-width:980px;margin:0 auto;padding:clamp(16px,3vw,32px) max(4vw,14px) 48px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<style>
+header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:18px}
+h1{font-size:clamp(28px,5vw,40px);line-height:1.05;margin:0}
+header p{margin:4px 0 0;color:var(--mute)}
+.ticket{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 20px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;box-shadow:0 10px 30px -18px rgb(0 0 0/.35)}
+.ticket div span{display:block;color:var(--mute);font-size:14px}
+.ticket .num{font-size:clamp(30px,6vw,48px);font-weight:700;line-height:1.1;white-space:nowrap}
+.ticket .money .num{color:var(--grn)}
+@media(max-width:520px){.ticket{grid-template-columns:1fr 1fr}.ticket .money{grid-column:1/-1}}
+</style>
+<header>
+  <div><h1>Compteur de service</h1><p id="since">Service en cours</p></div>
+</header>
+<section class="ticket" aria-live="polite">
+  <div><span>Commandes concitoyens (PNJ)</span><b class="num" id="tPnj">0</b></div>
+  <div><span>Commandes citoyens (joueurs)</span><b class="num" id="tJ">0</b></div>
+  <div class="money"><span>Encaissé auprès des citoyens</span><b class="num" id="tSum">0 $</b></div>
+</section>
+
+<style>
+.zones{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:16px;margin-top:16px}
+@media(max-width:700px){.zones{grid-template-columns:1fr}}
+.zone{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+.zone h2{font-size:20px;margin:0 0 12px}
+.big{width:100%;min-height:150px;border:0;border-radius:14px;background:var(--red);color:#fff;font-family:"Space Grotesk",sans-serif;font-size:clamp(32px,6vw,44px);font-weight:700;transition:transform .08s}
+.big:active{transform:scale(.97)}
+.big small{display:block;font-size:15px;font-weight:500;opacity:.9}
+.row{display:flex;gap:8px;margin-top:10px}
+.row button{flex:1}
+.menus{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.menu{position:relative;min-height:96px;padding:10px 6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-weight:600;transition:transform .08s}
+.menu:active{transform:scale(.96)}
+.menu span{font-size:14px;color:var(--mute);font-weight:400;white-space:nowrap}
+.menu .q{position:absolute;top:-8px;right:-6px;min-width:28px;height:28px;border-radius:14px;background:var(--red);color:#fff;font-size:15px;display:none;align-items:center;justify-content:center;padding:0 7px}
+.menu.has{border-color:var(--red)}
+.menu.has .q{display:flex}
+.minus{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:6px}
+.minus button{min-height:36px;font-size:14px;color:var(--mute)}
+.cart{margin-top:12px;display:flex;gap:8px}
+.cart .big{min-height:64px;font-size:22px;flex:1}
+.cart .big:disabled{opacity:.45;cursor:default}
+.cart .clear{flex:none;padding:0 14px}
+.free{margin-top:14px}
+.free summary{cursor:pointer;color:var(--mute);font-size:14px;min-height:32px}
+.amt{display:flex;gap:8px;margin-top:8px}
+.amt input{flex:1;min-height:48px;font-size:18px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);text-align:right}
+.amt button{flex:none;padding:0 16px}
+</style>
+<section class="zones">
+  <div class="zone">
+    <h2>Concitoyen (PNJ)</h2>
+    <button class="big" id="bPnj">+1<small>commande PNJ</small></button>
+    <div class="row"><button id="mPnj">−1 PNJ</button></div>
+  </div>
+  <div class="zone">
+    <h2>Citoyen (joueur)</h2>
+    <div class="menus" id="menus"></div>
+    <div class="minus" id="minus"></div>
+    <div class="cart">
+      <button class="big" id="bVal" disabled>Valider · 0 $</button>
+      <button class="clear" id="bClr">Vider</button>
+    </div>
+    <details class="free">
+      <summary>Montant libre (prix exceptionnel)</summary>
+      <form class="amt" id="fJ">
+        <input id="iAmt" inputmode="decimal" placeholder="Montant payé" aria-label="Montant payé par le citoyen">
+        <button type="submit">Ajouter</button>
+      </form>
+    </details>
+  </div>
+</section>
+
+<style>
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.tools button{padding:0 16px}
+.tools .main{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+#msg{min-height:22px;color:var(--grn);font-size:14px;margin:8px 2px 0}
+.confirm{display:none;margin-top:10px;padding:14px;border-radius:12px;border:1px solid var(--redk);background:var(--card);gap:8px;align-items:center;flex-wrap:wrap}
+.confirm.on{display:flex}
+.confirm p{margin:0;flex:1 1 220px}
+.confirm .danger{background:var(--red);color:#fff;border:0;padding:0 16px}
+.log{margin-top:22px}
+.log h2{font-size:20px;margin:0 0 8px}
+.log ol{list-style:none;margin:0;padding:0;border-top:1px dashed var(--line)}
+.log li{display:flex;justify-content:space-between;gap:12px;padding:9px 2px;border-bottom:1px dashed var(--line)}
+.log li .t{color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.log li b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.empty{color:var(--mute);padding:12px 2px}
+</style>
+<section class="tools">
+  <button class="main" id="bCopy">Copier le récap</button>
+  <button id="bUndo">Annuler la dernière</button>
+  <button id="bReset">Nouveau service</button>
+</section>
+<p id="msg" role="status"></p>
+<div class="confirm" id="conf">
+  <p>Remettre tous les compteurs à zéro ? Pense à déclarer ton service avant.</p>
+  <button class="danger" id="cYes">Oui, remettre à zéro</button>
+  <button id="cNo">Annuler</button>
+</div>
+<section class="log">
+  <h2>Historique du service</h2>
+  <ol id="log"></ol>
+</section>
+
+</div>
+<script>
+{
+const $=id=>document.getElementById(id);
+const KEY='compteur-service-v1';
+const MENUS=[{n:'Bœuf',p:300},{n:'Poulet',p:325},{n:'Merguez',p:350}];
+let cart=[0,0,0];
+let st={start:Date.now(),items:[]};
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.items))st={start:s.start||Date.now(),items:s.items}}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+const fmt=n=>(Math.round(n*100)/100).toLocaleString('fr-FR')+' $';
+const hm=t=>new Date(t).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let msgT;
+const say=m=>{$('msg').textContent=m;clearTimeout(msgT);msgT=setTimeout(()=>$('msg').textContent='',2500)};
+const totals=()=>{let p=0,j=0,s=0;for(const i of st.items){if(i.k==='p')p++;else{j+=i.q||1;s+=i.a}}return{p,j,s}};
+const render=()=>{
+  const t=totals();
+  $('tPnj').textContent=t.p;$('tJ').textContent=t.j;$('tSum').textContent=fmt(t.s);
+  $('since').textContent='Service commencé à '+hm(st.start)+' · '+(t.p+t.j)+' commande'+((t.p+t.j)>1?'s':'')+' au total';  const it=st.items.slice().reverse();
+  $('log').innerHTML=it.length?it.map(i=>`<li><span><span class="t">${esc(hm(i.t))}</span> · ${i.k==='p'?'Concitoyen (PNJ)':'Citoyen'+(i.d?' : '+esc(i.d):' (montant libre)')}</span><b>${i.k==='p'?'+1':'+'+(i.q||1)+' · '+esc(fmt(i.a))}</b></li>`).join(''):'<li class="empty">Aucune commande pour l’instant. Appuie sur +1 PNJ ou choisis des menus.</li>';
+  save();
+};
+const cartTotal=()=>cart.reduce((s,q,i)=>s+q*MENUS[i].p,0);
+const renderCart=()=>{
+  $('menus').innerHTML=MENUS.map((m,i)=>`<button type="button" class="menu${cart[i]?' has':''}" data-i="${i}" aria-label="Ajouter un menu ${m.n}">Menu ${m.n}<span>${fmt(m.p)}</span><b class="q">×${cart[i]}</b></button>`).join('');
+  $('minus').innerHTML=MENUS.map((m,i)=>`<button type="button" data-i="${i}" aria-label="Retirer un menu ${m.n}" ${cart[i]?'':'disabled'}>− ${m.n}</button>`).join('');
+  const t=cartTotal(),n=cart.reduce((s,q)=>s+q,0);$('bVal').textContent=n?'Valider '+n+' menu'+(n>1?'s':'')+' · '+fmt(t):'Valider · 0 $';$('bVal').disabled=!t;
+};
+const addJ=(a,d,q)=>{if(!(a>0)){say('Entre un montant valide.');return}q=q||1;st.items.push({k:'j',a,d:d||'',q,t:Date.now()});render();say(q+' commande'+(q>1?'s':'')+' citoyen ajoutée'+(q>1?'s':'')+' : '+fmt(a))};
+$('menus').addEventListener('click',e=>{const b=e.target.closest('button[data-i]');if(!b)return;cart[+b.dataset.i]++;renderCart()});
+$('minus').addEventListener('click',e=>{const b=e.target.closest('button[data-i]');if(!b)return;const i=+b.dataset.i;if(cart[i])cart[i]--;renderCart()});
+$('bClr').addEventListener('click',()=>{cart=[0,0,0];renderCart()});
+$('bVal').addEventListener('click',()=>{const t=cartTotal();if(!t)return;const d=MENUS.map((m,i)=>cart[i]?cart[i]+'× '+m.n:'').filter(Boolean).join(', ');addJ(t,d,cart.reduce((s,q)=>s+q,0));cart=[0,0,0];renderCart()});
+const num=v=>parseFloat(String(v).replace(/\s/g,'').replace(',','.'));
+$('bPnj').addEventListener('click',()=>{st.items.push({k:'p',t:Date.now()});render()});
+$('mPnj').addEventListener('click',()=>{for(let i=st.items.length-1;i>=0;i--)if(st.items[i].k==='p'){st.items.splice(i,1);render();say('Une commande PNJ retirée.');return}say('Aucune commande PNJ à retirer.')});
+$('fJ').addEventListener('submit',e=>{e.preventDefault();const a=num($('iAmt').value);addJ(a);if(a>0)$('iAmt').value=''});
+$('bUndo').addEventListener('click',()=>{if(!st.items.length){say('Rien à annuler.');return}st.items.pop();render();say('Dernière commande annulée.')});
+$('bReset').addEventListener('click',()=>$('conf').classList.add('on'));
+$('cNo').addEventListener('click',()=>$('conf').classList.remove('on'));
+$('cYes').addEventListener('click',()=>{st.items=[];st.start=Date.now();$('conf').classList.remove('on');render();say('Nouveau service démarré.')});
+$('bCopy').addEventListener('click',async()=>{
+  const t=totals();
+  const txt=`Service du ${new Date(st.start).toLocaleDateString('fr-FR')} (${hm(st.start)} – ${hm(Date.now())})\nCommandes concitoyens (PNJ) : ${t.p}\nCommandes citoyens (joueurs) : ${t.j}\nSomme encaissée (citoyens) : ${fmt(t.s)}`;
+  try{await navigator.clipboard.writeText(txt);say('Récap copié, colle-le où tu veux.')}catch(e){say('Copie bloquée ici : recopie les chiffres du ticket.')}
+});
+document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.key==='p'||e.key==='P'){$('bPnj').click()}else if(e.key==='z'&&(e.ctrlKey||e.metaKey)){e.preventDefault();$('bUndo').click()}});
+render();renderCart();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
